@@ -1,0 +1,185 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ENUMS (Standar Keamanan Data ERP)
+// ==========================================
+enum Role {
+  SUPER_ADMIN
+  MANAGER
+  KANDANG
+  VETERINER
+}
+
+enum RequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum LivestockStatus {
+  SEHAT
+  SAKIT
+  HAMIL
+}
+
+enum HealthStatus {
+  DALAM_PERAWATAN
+  SEMBUH
+}
+
+enum FeedStatus {
+  AMAN
+  KRITIS
+}
+
+enum ScheduleStatus {
+  TERJADWAL
+  BERLANGSUNG
+  SELESAI
+}
+
+// ==========================================
+// 1. MANAJEMEN PENGGUNA & STAF
+// ==========================================
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  phone     String?
+  password  String
+  role      Role     @default(KANDANG) // Menggunakan Enum
+  status    String   @default("AKTIF") // AKTIF, CUTI, NONAKTIF
+  task      String?  
+  createdAt DateTime @default(now())
+}
+
+model UserRequest {
+  id          Int           @id @default(autoincrement())
+  requester   String   
+  calonName   String
+  calonEmail  String
+  posisi      String   
+  alasan      String
+  status      RequestStatus @default(PENDING) // Menggunakan Enum
+  createdAt   DateTime      @default(now())
+}
+
+// ==========================================
+// 2. LIVESTOCK & KESEHATAN
+// ==========================================
+model Livestock {
+  id            Int             @id @default(autoincrement())
+  cattleId      String          @unique 
+  breed         String
+  gender        String          // JANTAN, BETINA
+  birthDate     DateTime? 
+  initialWeight Float
+  currentWeight Float?
+  zone          String          // ZONA_1, ZONA_2, ZONA_3
+  status        LivestockStatus @default(SEHAT) // Menggunakan Enum
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  
+  healthRecords Health[]
+  vitals        LivestockVital[] 
+}
+
+model Health {
+  id         Int          @id @default(autoincrement())
+  cattleId   String
+  diagnosa   String   
+  penanganan String
+  pemeriksa  String   
+  status     HealthStatus @default(DALAM_PERAWATAN) // Menggunakan Enum
+  createdAt  DateTime     @default(now())
+  
+  livestock  Livestock    @relation(fields: [cattleId], references: [cattleId], onDelete: Cascade)
+}
+
+// Tabel ini menyimpan data dari sensor IoT yang ada di tiap sapi (High-Velocity)
+model LivestockVital {
+  id              Int      @id @default(autoincrement())
+  cattleId        String
+  heartRate       Float    // Data Detak Jantung
+  bodyTemperature Float    // Data Suhu Tubuh Sapi
+  timestamp       DateTime @default(now())
+  
+  livestock       Livestock @relation(fields: [cattleId], references: [cattleId], onDelete: Cascade)
+
+  // INDEX: Wajib untuk kecepatan grafik dan Load Testing
+  @@index([cattleId, timestamp])
+}
+
+// ==========================================
+// 3. LINGKUNGAN & KONTROL (Low-Velocity)
+// ==========================================
+model EnvironmentData {
+  id          Int      @id @default(autoincrement())
+  zone        String   
+  temperature Float
+  humidity    Float
+  ammonia     Float
+  timestamp   DateTime @default(now())
+
+  // INDEX: Wajib untuk kecepatan grafik lingkungan
+  @@index([timestamp])
+}
+
+model AirCirculation {
+  id          Int      @id @default(autoincrement())
+  windspeed   Float    
+  timestamp   DateTime @default(now())
+
+  @@index([timestamp])
+}
+
+model ActuatorState {
+  id          Int      @id @default(autoincrement())
+  zone        String   @unique 
+  fanOn       Boolean  @default(false)
+  sprinklerOn Boolean  @default(false)
+  lampOn      Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+}
+
+// ==========================================
+// 4. MANAJEMEN PAKAN / SILO
+// ==========================================
+model Silo {
+  id           Int        @id @default(autoincrement())
+  name         String   
+  feedType     String   
+  capacity     Float    
+  currentStock Float    
+  unit         String   
+  status       FeedStatus @default(AMAN) // Menggunakan Enum
+  updatedAt    DateTime   @updatedAt
+}
+
+model FeedingSchedule {
+  id          Int            @id @default(autoincrement())
+  time        String   
+  location    String   
+  feedType    String   
+  status      ScheduleStatus @default(TERJADWAL) // Menggunakan Enum
+  createdAt   DateTime       @default(now())
+}
+
+// ==========================================
+// 5. LAPORAN OPERASIONAL (Bonus ERD)
+// ==========================================
+model Report {
+  id             Int      @id @default(autoincrement())
+  reportType     String   // Pakan, Kesehatan, Aktivitas, Lingkungan
+  startDate      DateTime
+  endDate        DateTime
+  fileFormat     String   // PDF, CSV, XLSX
+  createdAt      DateTime @default(now())
+}
